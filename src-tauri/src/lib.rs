@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use sem_core::config::{window_dimensions, Config};
 use sem_core::ipc::{IpcServer, PruneTask};
-use sem_core::state::{LightState, StateMachine, StateSnapshot};
+use sem_core::state::{LightState, SessionView, StateMachine, StateSnapshot};
 use sem_core::theme::light_rgb;
 use semctl::detect::{self, ToolStatus};
 use semctl::install;
@@ -172,6 +172,30 @@ async fn end_genius_game(app: AppHandle) -> Result<String, String> {
 
     emit_state(&app, snapshot);
     Ok(light_state_name(snapshot.state).to_string())
+}
+
+#[tauri::command]
+async fn get_sessions(app: AppHandle) -> Vec<SessionView> {
+    match app.try_state::<IpcStateMachine>() {
+        Some(sm) => sm.0.read().await.sessions(),
+        None => Vec::new(),
+    }
+}
+
+/// Resize the main widget to fit its content (used by per-agent lights,
+/// whose width depends on how many agents are running).
+#[tauri::command]
+fn resize_main_window(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
+    if !(width.is_finite() && height.is_finite()) || width < 1.0 || height < 1.0 {
+        return Err("invalid size".to_string());
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        window
+            .set_size(LogicalSize::new(width.min(4000.0), height.min(4000.0)))
+            .map_err(|e| e.to_string())?;
+        let _ = window.set_shadow(false);
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -614,7 +638,11 @@ fn start_ipc(app: &AppHandle, machine: Arc<RwLock<StateMachine>>) {
     tauri::async_runtime::spawn(async move {
         loop {
             match rx.recv().await {
-                Ok(snapshot) => emit_state(&app_handle, snapshot),
+                Ok(snapshot) => {
+                    let sessions = machine.read().await.sessions();
+                    let _ = app_handle.emit("sessions-changed", sessions);
+                    emit_state(&app_handle, snapshot);
+                }
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
                 Err(_) => break,
             }
@@ -679,6 +707,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_config,
+            get_sessions,
+            resize_main_window,
             save_config,
             set_stealth,
             install_hooks,

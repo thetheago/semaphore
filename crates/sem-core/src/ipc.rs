@@ -6,7 +6,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{broadcast, Mutex, RwLock};
 use tracing::{debug, warn};
 
-use crate::state::{LightState, StateSnapshot, StateMachine};
+use crate::state::{LightState, SessionView, StateMachine, StateSnapshot};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "lowercase")]
@@ -19,15 +19,21 @@ pub enum IpcRequest {
         source: String,
         #[serde(default)]
         reason: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        label: String,
     },
     Status,
+    /// List every tracked agent session.
+    Sessions,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IpcResponse {
     pub state: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sessions: Option<Vec<SessionView>>,
 }
 
 pub fn socket_path() -> PathBuf {
@@ -140,6 +146,7 @@ where
         IpcResponse {
             state: "green".to_string(),
             error: Some("empty request".to_string()),
+            sessions: None,
         }
     };
     let payload = serde_json::to_string(&response).unwrap_or_else(|_| {
@@ -162,6 +169,7 @@ async fn process_line(
             return IpcResponse {
                 state: current_state_string(machine).await,
                 error: Some(format!("invalid json: {err}")),
+                sessions: None,
             };
         }
     };
@@ -170,17 +178,28 @@ async fn process_line(
         IpcRequest::Status => IpcResponse {
             state: current_state_string(machine).await,
             error: None,
+            sessions: None,
         },
+        IpcRequest::Sessions => {
+            let guard = machine.read().await;
+            IpcResponse {
+                state: light_state_to_str(guard.aggregated()).to_string(),
+                error: None,
+                sessions: Some(guard.sessions()),
+            }
+        }
         IpcRequest::Set {
             state,
             session,
             source,
             reason,
+            label,
         } => {
             let Some(parsed) = LightState::parse(&state) else {
                 return IpcResponse {
                     state: current_state_string(machine).await,
                     error: Some(format!("unknown state: {state}")),
+                    sessions: None,
                 };
             };
             let session_id = if session.is_empty() {
@@ -189,12 +208,14 @@ async fn process_line(
                 session
             };
             let mut guard = machine.write().await;
-            let snapshot = guard.set_session(&session_id, parsed, &source, &reason);
+            let snapshot =
+                guard.set_session_labeled(&session_id, parsed, &source, &reason, &label);
             drop(guard);
             let _ = state_tx.send(snapshot);
             IpcResponse {
                 state: light_state_to_str(snapshot.state).to_string(),
                 error: None,
+                sessions: None,
             }
         }
     }
@@ -219,17 +240,34 @@ pub async fn send_set(
     source: &str,
     reason: &str,
 ) -> std::io::Result<IpcResponse> {
+    send_set_labeled(state, session, source, reason, "").await
+}
+
+/// Like [`send_set`], with a human-readable label (e.g. project folder name)
+/// shown under the agent's light in per-agent mode.
+pub async fn send_set_labeled(
+    state: LightState,
+    session: &str,
+    source: &str,
+    reason: &str,
+    label: &str,
+) -> std::io::Result<IpcResponse> {
     let request = IpcRequest::Set {
         state: light_state_to_str(state).to_string(),
         session: session.to_string(),
         source: source.to_string(),
         reason: reason.to_string(),
+        label: label.to_string(),
     };
     send_request(&request).await
 }
 
 pub async fn send_status() -> std::io::Result<IpcResponse> {
     send_request(&IpcRequest::Status).await
+}
+
+pub async fn send_sessions() -> std::io::Result<IpcResponse> {
+    send_request(&IpcRequest::Sessions).await
 }
 
 async fn send_request(request: &IpcRequest) -> std::io::Result<IpcResponse> {

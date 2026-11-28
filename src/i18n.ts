@@ -14,6 +14,8 @@ export interface LocaleStrings {
     cancel: string;
     save: string;
     stealthNote: string;
+    perAgent: string;
+    perAgentNote: string;
     sounds: string;
     soundsEnabled: string;
     soundsNote: string;
@@ -54,6 +56,7 @@ export interface LocaleStrings {
   };
     main: {
       dragHint: string;
+      agentAwaiting: string;
       settingsHint: string;
       geniusRound: (round: number) => string;
       geniusNice: (round: number) => string;
@@ -116,6 +119,9 @@ export const locales: Record<Locale, LocaleStrings> = {
       save: "Save",
       stealthNote:
         "Stealth works best on Windows. On macOS 15+ some capture tools may still record the window.",
+      perAgent: "One traffic light per agent",
+      perAgentNote:
+        "Shows a separate light for each running AI session, labeled with its project folder. Sounds still follow the overall state.",
       sounds: "Notification sounds",
       soundsEnabled: "Play a sound when the light changes",
       soundsNote: "Custom files must be under 512 KB and 3 seconds. Built-in sounds are short tones.",
@@ -157,6 +163,7 @@ export const locales: Record<Locale, LocaleStrings> = {
     },
     main: {
       dragHint: "Drag to move · Double-click for settings",
+      agentAwaiting: "waiting for you",
       settingsHint: "Double-click to open settings",
       geniusRound: (round) => `Genius — Round ${round}. Repeat the sequence.`,
       geniusNice: (round) => `Nice! Round ${round}`,
@@ -241,6 +248,9 @@ export const locales: Record<Locale, LocaleStrings> = {
       save: "Salvar",
       stealthNote:
         "Stealth funciona melhor no Windows. No macOS 15+ algumas ferramentas ainda podem capturar a janela.",
+      perAgent: "Um semáforo por agente",
+      perAgentNote:
+        "Mostra uma luz separada para cada sessão de IA em execução, com o nome da pasta do projeto. Os sons continuam seguindo o estado geral.",
       sounds: "Sons de notificação",
       soundsEnabled: "Tocar um som quando a luz mudar",
       soundsNote: "Arquivos personalizados devem ter até 512 KB e 3 segundos. Sons integrados são tons curtos.",
@@ -282,6 +292,7 @@ export const locales: Record<Locale, LocaleStrings> = {
     },
     main: {
       dragHint: "Arraste para mover · Duplo clique para configs",
+      agentAwaiting: "esperando você",
       settingsHint: "Duplo clique para abrir configurações",
       geniusRound: (round) => `Genius — Rodada ${round}. Repita a sequência.`,
       geniusNice: (round) => `Mandou bem! Rodada ${round}`,

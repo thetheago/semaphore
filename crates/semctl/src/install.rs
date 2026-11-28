@@ -97,7 +97,11 @@ fn ensure_binaries() -> Result<(), Box<dyn std::error::Error>> {
     fs::create_dir_all(&bin_dir)?;
 
     let sem_hook_path = bin_dir.join(if cfg!(windows) { "sem-hook.bat" } else { "sem-hook" });
-    if !sem_hook_path.exists() {
+    // Rewrite when missing or outdated so existing installs pick up script changes.
+    let up_to_date = fs::read_to_string(&sem_hook_path)
+        .map(|current| current == SEM_HOOK_SCRIPT)
+        .unwrap_or(false);
+    if !up_to_date {
         write_sem_hook(&sem_hook_path)?;
     }
 
@@ -105,42 +109,47 @@ fn ensure_binaries() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn write_sem_hook(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
-    #[cfg(unix)]
-    {
-        let script = r#"#!/usr/bin/env bash
+#[cfg(unix)]
+const SEM_HOOK_SCRIPT: &str = r#"#!/usr/bin/env bash
 set -euo pipefail
 STATE="${1:-yellow}"
 REASON="${2:-event}"
 SOURCE="${3:-hook}"
 SESSION="default"
+CWD="${PWD:-}"
+extract() {
+  printf '%s' "$INPUT" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -1
+}
 if [ ! -t 0 ]; then
   INPUT="$(cat)"
-  PARSED="$(printf '%s' "$INPUT" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)"
+  PARSED="$(extract session_id)"
   if [ -z "$PARSED" ]; then
-    PARSED="$(printf '%s' "$INPUT" | sed -n 's/.*"conversation_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)"
+    PARSED="$(extract conversation_id)"
   fi
   if [ -z "$PARSED" ]; then
-    PARSED="$(printf '%s' "$INPUT" | sed -n 's/.*"sessionId"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)"
+    PARSED="$(extract sessionId)"
   fi
   SESSION="${PARSED:-default}"
+  PARSED_CWD="$(extract cwd)"
+  if [ -n "$PARSED_CWD" ]; then
+    CWD="$PARSED_CWD"
+  fi
+  EVENT="$(extract hook_event_name)"
+  case "$EVENT" in
+    SessionEnd|sessionEnd) REASON="session-end" ;;
+  esac
 fi
+CWD="${CWD%/}"
+LABEL="${CWD##*/}"
 SEMCTL="${SEMAPHORE_BIN:-$HOME/.semaphore/bin/semctl}"
 if [ -x "$SEMCTL" ]; then
-  "$SEMCTL" set "$STATE" --session "$SESSION" --source "$SOURCE" --reason "$REASON" >/dev/null 2>&1 || true
+  "$SEMCTL" set "$STATE" --session "$SESSION" --source "$SOURCE" --reason "$REASON" --label "$LABEL" >/dev/null 2>&1 || true
 fi
 exit 0
 "#;
-        fs::write(path, script)?;
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = fs::metadata(path)?.permissions();
-        perms.set_mode(0o755);
-        fs::set_permissions(path, perms)?;
-    }
 
-    #[cfg(windows)]
-    {
-        let script = r#"@echo off
+#[cfg(windows)]
+const SEM_HOOK_SCRIPT: &str = r#"@echo off
 setlocal
 set STATE=%~1
 if "%STATE%"=="" set STATE=yellow
@@ -149,13 +158,22 @@ if "%REASON%"=="" set REASON=event
 set SOURCE=%~3
 if "%SOURCE%"=="" set SOURCE=hook
 set SESSION=default
+for %%I in ("%CD%") do set LABEL=%%~nxI
 set SEMCTL=%USERPROFILE%\.semaphore\bin\semctl.exe
 if exist "%SEMCTL%" (
-  "%SEMCTL%" set %STATE% --session %SESSION% --source %SOURCE% --reason %REASON% >nul 2>&1
+  "%SEMCTL%" set %STATE% --session %SESSION% --source %SOURCE% --reason %REASON% --label "%LABEL%" >nul 2>&1
 )
 exit /b 0
 "#;
-        fs::write(path, script)?;
+
+fn write_sem_hook(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    fs::write(path, SEM_HOOK_SCRIPT)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = fs::metadata(path)?.permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(path, perms)?;
     }
     Ok(())
 }
@@ -345,7 +363,7 @@ fn merge_cursor_hooks(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     insert_hook(hooks, "beforeMCPExecution", "green", "awaiting-input", None);
     insert_hook(hooks, "afterMCPExecution", "yellow", "thinking", None);
     insert_cursor_semctl_hook(hooks, "stop", "cursor-stop");
-    insert_hook(hooks, "sessionEnd", "green", "idle", None);
+    insert_hook(hooks, "sessionEnd", "green", "session-end", None);
 
     fs::write(path, serde_json::to_string_pretty(&root)?)?;
     Ok(())
@@ -375,7 +393,7 @@ fn merge_gemini_hooks(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     insert_gemini_hook(hooks, "BeforeTool", "red", "writing", "write_.*");
     insert_gemini_hook(hooks, "AfterTool", "yellow", "thinking", "");
     insert_gemini_hook(hooks, "AfterAgent", "green", "awaiting-input", "");
-    insert_gemini_hook(hooks, "SessionEnd", "green", "idle", "");
+    insert_gemini_hook(hooks, "SessionEnd", "green", "session-end", "");
 
     fs::write(path, serde_json::to_string_pretty(&root)?)?;
     Ok(())
@@ -456,7 +474,7 @@ fn merge_claude_hooks(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     insert_claude_hook(hooks, "PreToolUse", "red", "writing", "Write|Edit|Bash");
     insert_claude_hook(hooks, "PostToolUse", "yellow", "thinking", "");
     insert_claude_hook(hooks, "Stop", "green", "awaiting-input", "");
-    insert_claude_hook(hooks, "SessionEnd", "green", "idle", "");
+    insert_claude_hook(hooks, "SessionEnd", "green", "session-end", "");
 
     fs::write(path, serde_json::to_string_pretty(&root)?)?;
     Ok(())

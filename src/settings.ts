@@ -228,6 +228,8 @@ function applyLocale(locale: Locale): void {
   document.getElementById("btn-cancel")!.textContent = strings.settings.cancel;
   document.getElementById("btn-save")!.textContent = strings.settings.save;
   document.getElementById("stealth-note")!.textContent = strings.settings.stealthNote;
+  document.getElementById("label-per-agent")!.textContent = strings.settings.perAgent;
+  document.getElementById("per-agent-note")!.textContent = strings.settings.perAgentNote;
   document.getElementById("label-sounds")!.textContent = strings.settings.sounds;
   document.getElementById("label-sounds-enabled")!.textContent = strings.settings.soundsEnabled;
   document.getElementById("sounds-note")!.textContent = strings.settings.soundsNote;
@@ -323,6 +325,8 @@ async function loadConfig(): Promise<Config> {
   (document.getElementById("stealth-checkbox") as HTMLInputElement).checked = config.stealth;
   (document.getElementById("autostart-checkbox") as HTMLInputElement).checked =
     config.autostart ?? false;
+  (document.getElementById("per-agent-checkbox") as HTMLInputElement).checked =
+    config.per_agent_lights ?? false;
   (document.getElementById("launch-with-tools-checkbox") as HTMLInputElement).checked =
     config.launch_with_tools ?? false;
   (document.getElementById("sounds-enabled-checkbox") as HTMLInputElement).checked =
@@ -375,6 +379,9 @@ async function saveConfigFromForm(): Promise<void> {
   config.window.size = getSizeInput().value;
   config.stealth = (document.getElementById("stealth-checkbox") as HTMLInputElement).checked;
   config.autostart = (document.getElementById("autostart-checkbox") as HTMLInputElement).checked;
+  config.per_agent_lights = (
+    document.getElementById("per-agent-checkbox") as HTMLInputElement
+  ).checked;
   config.launch_with_tools = (
     document.getElementById("launch-with-tools-checkbox") as HTMLInputElement
   ).checked;

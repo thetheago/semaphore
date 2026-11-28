@@ -1,5 +1,5 @@
 use clap::{Parser, Subcommand};
-use sem_core::ipc::{send_set, send_status};
+use sem_core::ipc::{send_sessions, send_set_labeled, send_status};
 use sem_core::state::LightState;
 use semctl::doctor;
 use semctl::install;
@@ -22,6 +22,9 @@ enum Commands {
         source: String,
         #[arg(long, default_value = "")]
         reason: String,
+        /// Label shown under this agent's light (e.g. project folder)
+        #[arg(long, default_value = "")]
+        label: String,
     },
     Green {
         #[arg(long, default_value = "default")]
@@ -30,6 +33,9 @@ enum Commands {
         source: String,
         #[arg(long, default_value = "idle")]
         reason: String,
+        /// Label shown under this agent's light (e.g. project folder)
+        #[arg(long, default_value = "")]
+        label: String,
     },
     Yellow {
         #[arg(long, default_value = "default")]
@@ -38,6 +44,9 @@ enum Commands {
         source: String,
         #[arg(long, default_value = "thinking")]
         reason: String,
+        /// Label shown under this agent's light (e.g. project folder)
+        #[arg(long, default_value = "")]
+        label: String,
     },
     Red {
         #[arg(long, default_value = "default")]
@@ -46,9 +55,18 @@ enum Commands {
         source: String,
         #[arg(long, default_value = "writing")]
         reason: String,
+        /// Label shown under this agent's light (e.g. project folder)
+        #[arg(long, default_value = "")]
+        label: String,
     },
     /// Query aggregated state
     Status,
+    /// List every tracked agent session and its light
+    Sessions {
+        /// Print raw JSON
+        #[arg(long)]
+        json: bool,
+    },
     /// Install hook adapters
     Install {
         #[arg(long)]
@@ -91,35 +109,61 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             session,
             source,
             reason,
+            label,
         } => {
             let parsed = LightState::parse(&state)
                 .ok_or_else(|| format!("unknown state: {state}"))?;
-            let _ = send_set(parsed, &session, &source, &reason).await?;
+            let _ = send_set_labeled(parsed, &session, &source, &reason, &label).await?;
         }
         Commands::Green {
             session,
             source,
             reason,
+            label,
         } => {
-            let _ = send_set(LightState::Green, &session, &source, &reason).await?;
+            let _ =
+                send_set_labeled(LightState::Green, &session, &source, &reason, &label).await?;
         }
         Commands::Yellow {
             session,
             source,
             reason,
+            label,
         } => {
-            let _ = send_set(LightState::Yellow, &session, &source, &reason).await?;
+            let _ =
+                send_set_labeled(LightState::Yellow, &session, &source, &reason, &label).await?;
         }
         Commands::Red {
             session,
             source,
             reason,
+            label,
         } => {
-            let _ = send_set(LightState::Red, &session, &source, &reason).await?;
+            let _ =
+                send_set_labeled(LightState::Red, &session, &source, &reason, &label).await?;
         }
         Commands::Status => {
             let response = send_status().await?;
             println!("{}", response.state);
+        }
+        Commands::Sessions { json } => {
+            let response = send_sessions().await?;
+            let sessions = response.sessions.unwrap_or_default();
+            if json {
+                println!("{}", serde_json::to_string_pretty(&sessions)?);
+            } else if sessions.is_empty() {
+                println!("no active sessions");
+            } else {
+                for s in sessions {
+                    let state = if s.awaiting_input {
+                        "awaiting-input".to_string()
+                    } else {
+                        format!("{:?}", s.state).to_lowercase()
+                    };
+                    let label = if s.label.is_empty() { "-" } else { s.label.as_str() };
+                    println!("{state:<15} {:<12} {label:<20} {}", s.source, s.id);
+                }
+            }
         }
         Commands::Install { all, tool } => {
             install::run_install(all, tool.as_deref())?;

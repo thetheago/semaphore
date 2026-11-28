@@ -7,6 +7,15 @@ export interface StatePayload {
   awaiting_input?: boolean;
 }
 
+export interface AgentSession {
+  id: string;
+  source: string;
+  label: string;
+  state: Light;
+  reason: string;
+  awaiting_input: boolean;
+}
+
 export interface StageSound {
   preset: string;
   custom_path: string | null;
@@ -31,6 +40,7 @@ export interface Config {
   onboarding_completed: boolean;
   autostart: boolean;
   launch_with_tools: boolean;
+  per_agent_lights?: boolean;
   window: { x: number; y: number; size: string; horizontal?: boolean };
   sounds: SoundsConfig;
 }

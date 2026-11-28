@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use sem_core::config::Config;
-use sem_core::ipc::send_set;
+use sem_core::ipc::send_set_labeled;
 use sem_core::state::{LightState, AWAITING_INPUT_REASON};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,6 +16,28 @@ pub fn parse_conversation_id(input: &str) -> Option<String> {
         .iter()
         .find_map(|key| value.get(*key).and_then(|v| v.as_str()))
         .map(str::to_string)
+}
+
+/// Short project label for per-agent lights: folder name of `cwd`, the first
+/// workspace root, or the hook's working directory.
+pub fn parse_label(input: &str) -> String {
+    let value: Option<serde_json::Value> = serde_json::from_str(input).ok();
+    let from_input = value.as_ref().and_then(|v| {
+        v.get("cwd").and_then(|c| c.as_str()).map(str::to_string).or_else(|| {
+            v.get("workspace_roots")
+                .and_then(|r| r.as_array())
+                .and_then(|r| r.first())
+                .and_then(|r| r.as_str())
+                .map(str::to_string)
+        })
+    });
+    let path = from_input
+        .map(PathBuf::from)
+        .or_else(|| std::env::current_dir().ok());
+    path.as_deref()
+        .and_then(|p| p.file_name())
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 pub fn parse_composer_mode(input: &str) -> Option<String> {
@@ -86,7 +108,8 @@ pub async fn handle_cursor_prompt(input: &str) -> Result<(), Box<dyn std::error:
     if let Some(mode) = parse_composer_mode(input) {
         let _ = cache_composer_mode(&session, &mode);
     }
-    let _ = send_set(LightState::Yellow, &session, "cursor", "thinking").await?;
+    let label = parse_label(input);
+    let _ = send_set_labeled(LightState::Yellow, &session, "cursor", "thinking", &label).await?;
     Ok(())
 }
 
@@ -94,7 +117,8 @@ pub async fn handle_cursor_stop(input: &str) -> Result<(), Box<dyn std::error::E
     let session = parse_conversation_id(input).unwrap_or_else(|| "default".to_string());
     let cached = load_cached_mode(&session);
     let reason = stop_light_reason(cached.as_deref());
-    let _ = send_set(LightState::Green, &session, "cursor", reason).await?;
+    let label = parse_label(input);
+    let _ = send_set_labeled(LightState::Green, &session, "cursor", reason, &label).await?;
     Ok(())
 }
 
@@ -114,6 +138,15 @@ mod tests {
     fn parse_conversation_id_prefers_conversation_id() {
         let input = r#"{"conversation_id":"abc","session_id":"def"}"#;
         assert_eq!(parse_conversation_id(input).as_deref(), Some("abc"));
+    }
+
+    #[test]
+    fn parse_label_uses_cwd_then_workspace_root() {
+        assert_eq!(parse_label(r#"{"cwd":"/home/me/api"}"#), "api");
+        assert_eq!(
+            parse_label(r#"{"workspace_roots":["/home/me/web/"]}"#),
+            "web"
+        );
     }
 
     #[test]

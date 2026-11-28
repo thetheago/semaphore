@@ -14,12 +14,16 @@ import {
   isAwaitingInputMode,
   setAwaitingInputMode,
 } from "./awaiting-input";
-import type { Config, Light, StatePayload } from "./types";
+import { renderAgents } from "./agents";
+import type { AgentSession, Config, Light, StatePayload } from "./types";
 
 let currentLight: Light = "green";
 let currentConfig: Config | null = null;
 let gamingMode = false;
 let geniusRunning = false;
+let testingLights = false;
+let sessions: AgentSession[] = [];
+let lastWindowSizeKey = "";
 
 let dragStartX = 0;
 let dragStartY = 0;
@@ -41,16 +45,68 @@ function applyMainLocale(locale: Locale): void {
   }
 }
 
+function showAgentsView(): boolean {
+  return (
+    (currentConfig?.per_agent_lights ?? false) &&
+    sessions.length > 0 &&
+    !gamingMode &&
+    !testingLights
+  );
+}
+
+function renderAgentLights(): void {
+  const container = document.querySelector<HTMLElement>(".agents");
+  if (!container) {
+    return;
+  }
+  const strings = t((currentConfig?.locale as Locale) || "en").main;
+  renderAgents(container, sessions, {
+    dragHint: strings.dragHint,
+    awaiting: strings.agentAwaiting,
+  });
+}
+
+/** Switch between the single aggregated light and per-agent lights, then fit the window. */
+async function updateView(force = false): Promise<void> {
+  const agents = showAgentsView();
+  document.body.dataset.view = agents ? "agents" : "single";
+  const size = currentConfig?.window.size ?? "medium";
+  const horizontal = currentConfig?.window.horizontal ?? false;
+
+  if (!agents) {
+    const key = `single:${size}:${horizontal}`;
+    if (!force && key === lastWindowSizeKey) {
+      return;
+    }
+    lastWindowSizeKey = key;
+    await invoke("apply_window_size", { size, horizontal });
+    return;
+  }
+
+  renderAgentLights();
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  const container = document.querySelector<HTMLElement>(".agents");
+  if (!container) {
+    return;
+  }
+  const rect = container.getBoundingClientRect();
+  const width = Math.ceil(rect.width);
+  const height = Math.ceil(rect.height);
+  const key = `agents:${width}x${height}`;
+  if (!force && key === lastWindowSizeKey) {
+    return;
+  }
+  lastWindowSizeKey = key;
+  await invoke("resize_main_window", { width, height });
+}
+
 async function applyConfigToUi(config: Config): Promise<void> {
   currentConfig = config;
   applyTheme(config.theme);
   applyMainLocale((config.locale as Locale) || "en");
   applyWindowSize(config.window.size);
   applyWindowOrientation(config.window.horizontal ?? false);
-  await invoke("apply_window_size", {
-    size: config.window.size,
-    horizontal: config.window.horizontal ?? false,
-  });
+  await updateView(true);
 }
 
 async function loadConfig(): Promise<Config> {
@@ -98,13 +154,15 @@ function handleStateChange(payload: StatePayload): void {
 }
 
 function setupDragAndSettings(): void {
-  const housing = document.querySelector(".housing") as HTMLElement | null;
-  if (!housing) {
+  const app = document.getElementById("app");
+  if (!app) {
     return;
   }
 
-  housing.addEventListener("mousedown", async (e) => {
+  // Delegated so per-agent housings (created dynamically) are draggable too.
+  app.addEventListener("mousedown", async (e) => {
     if (e.button !== 0) return;
+    if (!(e.target as HTMLElement).closest(".housing")) return;
     isDragging = true;
     dragMovedPx = 0;
     dragStartX = e.clientX;
@@ -125,7 +183,8 @@ function setupDragAndSettings(): void {
     isDragging = false;
   });
 
-  housing.addEventListener("dblclick", (e) => {
+  app.addEventListener("dblclick", (e) => {
+    if (!(e.target as HTMLElement).closest(".housing")) return;
     e.preventDefault();
     if (shouldOpenSettingsOnDoubleClick(dragMovedPx)) {
       void invoke("show_settings");
@@ -141,6 +200,14 @@ window.addEventListener("DOMContentLoaded", async () => {
   await listen<StatePayload>("state-changed", (event) => {
     handleStateChange(event.payload);
   });
+
+  await listen<AgentSession[]>("sessions-changed", (event) => {
+    sessions = event.payload;
+    void updateView();
+  });
+
+  sessions = await invoke<AgentSession[]>("get_sessions");
+  await updateView();
 
   await listen<StatePayload>("light-preview", (event) => {
     const { state, awaiting_input: awaitingInput = false } = event.payload;
@@ -158,7 +225,14 @@ window.addEventListener("DOMContentLoaded", async () => {
   });
 
   await listen("test-lights-start", () => {
+    testingLights = true;
+    void updateView();
     playTestLightsMelody();
+  });
+
+  await listen("test-lights-end", () => {
+    testingLights = false;
+    void updateView();
   });
 
   await listen<{ state: Light }>("genius-game-start", async () => {
@@ -168,6 +242,7 @@ window.addEventListener("DOMContentLoaded", async () => {
 
     geniusRunning = true;
     gamingMode = true;
+    await updateView();
     const locale = (currentConfig?.locale as Locale) || "en";
     const strings = t(locale);
 
@@ -180,6 +255,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     } finally {
       gamingMode = false;
       geniusRunning = false;
+      void updateView();
     }
   });
 

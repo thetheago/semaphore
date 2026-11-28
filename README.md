@@ -89,7 +89,7 @@ Settings opens in its own window with:
 |---------|---------|
 | **Appearance** | Theme, widget size (small / medium / large), horizontal layout |
 | **Language** | English, Portuguese (Brazil) |
-| **Behavior** | Stealth mode, always on top, idle timeout, launch at login |
+| **Behavior** | Stealth mode, one light per agent, always on top, idle timeout, launch at login |
 | **Tools** | Detect installed AI tools, connect / disconnect hooks |
 | **Sounds** | Per-stage audio alerts (presets or custom files) |
 | **About** | Version, restart onboarding |
@@ -111,6 +111,12 @@ Right-click the Semaphore icon in the system tray:
 | **Quit** | Exit Semaphore |
 
 Left-click the tray icon to show/focus the widget.
+
+### One light per agent
+
+Running several agents at once (e.g. two Claude Code sessions and a Cursor chat)? Enable **Settings → One traffic light per agent**. The widget then shows a separate traffic light for each active session, labeled with the project folder it runs in, and grows or shrinks as sessions come and go. Hover a light to see its tool and current status.
+
+When no session is active (or during *Test Lights* / *Play Genius*) the widget falls back to the single light. Sounds keep following the overall (aggregated) state.
 
 ### Onboarding
 
@@ -167,13 +173,17 @@ The installer merges hook entries into your existing config using a `_semaphore`
 semctl green                          # idle
 semctl yellow                         # thinking
 semctl red                            # writing
-semctl set yellow --session my-id --source script --reason "custom"
+semctl set yellow --session my-id --source script --reason "custom" --label my-project
 ```
+
+`--label` is the text shown under that session's light in per-agent mode.
 
 ### Query state
 
 ```bash
 semctl status                         # prints: green | yellow | red
+semctl sessions                       # one line per tracked agent session
+semctl sessions --json
 ```
 
 ### Install / uninstall hooks
@@ -202,7 +212,7 @@ semctl launch                         # start Semaphore if not running
 
 ### sem-hook
 
-`~/.semaphore/bin/sem-hook` is a thin wrapper invoked by AI tool hooks. It parses optional JSON from stdin (for `session_id`, `conversation_id`, or `sessionId`), then calls `semctl set`. Hooks always exit `0` so they never block the agent.
+`~/.semaphore/bin/sem-hook` is a thin wrapper invoked by AI tool hooks. It parses optional JSON from stdin (for `session_id`, `conversation_id`, or `sessionId`, plus `cwd` for the label and `hook_event_name` to detect session end), then calls `semctl set`. The app rewrites `sem-hook` on startup whenever it is outdated. Hooks always exit `0` so they never block the agent.
 
 ---
 
@@ -221,6 +231,7 @@ Config is stored at `~/.semaphore/config.json` and created with defaults on firs
   "onboarding_completed": false,
   "autostart": false,
   "launch_with_tools": false,
+  "per_agent_lights": false,
   "window": {
     "x": 20,
     "y": 20,
@@ -248,6 +259,7 @@ Config is stored at `~/.semaphore/config.json` and created with defaults on firs
 | `sounds.enabled` | `false` | Play audio on state transitions |
 | `autostart` | `false` | Launch Semaphore at login |
 | `launch_with_tools` | `false` | Auto-launch Semaphore when a connected tool starts a session |
+| `per_agent_lights` | `false` | Show one traffic light per active agent session instead of a single aggregated light |
 
 Custom sounds are copied to `~/.semaphore/sounds/` (max 512 KB; mp3, wav, ogg, m4a, aac, webm).
 
@@ -280,7 +292,7 @@ AI tool lifecycle events
 4. **State machine** tracks one entry per session ID and picks the highest-priority color: **red > yellow > green**.
 5. **UI** receives a `state-changed` event and updates the widget (and optional sound).
 
-Stale sessions are pruned every 30 seconds based on `idle_timeout_secs`. Setting a session to **green** removes it from the active set.
+Stale sessions are pruned every 30 seconds based on `idle_timeout_secs`. A **green** session stays tracked as idle (so its per-agent light doesn't disappear between turns) until it goes stale or receives reason `session-end`, which hooks send on `SessionEnd`.
 
 ---
 
@@ -307,6 +319,20 @@ Newline-delimited JSON over:
 ```json
 {"cmd":"set","state":"yellow","session":"abc123","source":"cursor","reason":"thinking"}
 ```
+
+**Set state with a label** (per-agent mode):
+
+```json
+{"cmd":"set","state":"red","session":"abc123","source":"claude-code","reason":"writing","label":"my-project"}
+```
+
+**List sessions:**
+
+```json
+{"cmd":"sessions"}
+```
+
+Response: `{"state":"red","sessions":[{"id":"abc123","source":"claude-code","label":"my-project","state":"red","reason":"writing","awaiting_input":false}]}`
 
 **Query state:**
 

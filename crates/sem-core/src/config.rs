@@ -48,6 +48,10 @@ pub struct Config {
     pub autostart: bool,
     #[serde(default)]
     pub launch_with_tools: bool,
+    /// Show one traffic light per running agent session instead of a single
+    /// aggregated light.
+    #[serde(default)]
+    pub per_agent_lights: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -186,6 +190,7 @@ impl Default for Config {
             onboarding_completed: false,
             autostart: false,
             launch_with_tools: false,
+            per_agent_lights: false,
         }
     }
 }
@@ -286,5 +291,6 @@ mod tests {
         assert!(!config.onboarding_completed);
         assert!(!config.autostart);
         assert!(!config.launch_with_tools);
+        assert!(!config.per_agent_lights);
     }
 }

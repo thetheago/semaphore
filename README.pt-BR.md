@@ -71,6 +71,12 @@ Opções: tema, tamanho, idioma, modo furtivo, sempre no topo, sons, conexão de
 
 Clique com o botão esquerdo no ícone do tray para mostrar/focar o widget.
 
+### Um semáforo por agente
+
+Rodando vários agentes ao mesmo tempo? Ative **Configurações → Um semáforo por agente**. O widget passa a mostrar um semáforo para cada sessão ativa, com o nome da pasta do projeto embaixo, e cresce ou encolhe conforme as sessões aparecem e terminam. Passe o mouse sobre um semáforo para ver a ferramenta e o status.
+
+Sem sessões ativas (ou durante *Testar luzes* / *Jogar Genius*) o widget volta ao semáforo único. Os sons continuam seguindo o estado geral.
+
 ---
 
 ## Ferramentas suportadas (v0.1)
@@ -100,6 +106,7 @@ Após a instalação, o binário fica em `~/.semaphore/bin/semctl`.
 ```bash
 semctl green | yellow | red          # definir estado
 semctl status                        # consultar estado
+semctl sessions                      # listar sessões de agentes (--json)
 semctl install <ferramenta>          # instalar hooks
 semctl install --all
 semctl uninstall --all
@@ -115,7 +122,7 @@ Variáveis de ambiente: `SEMAPHORE_SOCKET`, `SEMAPHORE_BIN`, `SEMAPHORE_SEMCTL`.
 
 Arquivo: `~/.semaphore/config.json`
 
-Principais campos: `idle_timeout_secs` (padrão 300), `theme` (`classic`, `minimal`, `neon`), `locale` (`en`, `pt-BR`), `window.size` (`small`, `medium`, `large`), `sounds.enabled`, `autostart`, `launch_with_tools`.
+Principais campos: `idle_timeout_secs` (padrão 300), `theme` (`classic`, `minimal`, `neon`), `locale` (`en`, `pt-BR`), `window.size` (`small`, `medium`, `large`), `sounds.enabled`, `autostart`, `launch_with_tools`, `per_agent_lights` (um semáforo por agente).
 
 Sons personalizados: `~/.semaphore/sounds/` (máx. 512 KB).
 

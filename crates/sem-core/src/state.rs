@@ -4,6 +4,8 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 pub const AWAITING_INPUT_REASON: &str = "awaiting-input";
+/// Reason sent when an agent session ends; removes it from the active set.
+pub const SESSION_END_REASON: &str = "session-end";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -32,6 +34,21 @@ pub fn is_awaiting_input_reason(reason: &str) -> bool {
     reason == AWAITING_INPUT_REASON || reason == "awaiting_input"
 }
 
+pub fn is_session_end_reason(reason: &str) -> bool {
+    reason == SESSION_END_REASON || reason == "session_end"
+}
+
+/// Public view of a single agent session, used for per-agent lights.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionView {
+    pub id: String,
+    pub source: String,
+    pub label: String,
+    pub state: LightState,
+    pub reason: String,
+    pub awaiting_input: bool,
+}
+
 impl LightState {
     pub fn parse(s: &str) -> Option<Self> {
         match s.to_ascii_lowercase().as_str() {
@@ -47,7 +64,10 @@ impl LightState {
 struct SessionEntry {
     state: LightState,
     source: String,
+    label: String,
     reason: String,
+    /// Insertion order, so per-agent lights keep a stable position.
+    seq: u64,
     updated_at: Instant,
 }
 
@@ -55,6 +75,7 @@ struct SessionEntry {
 pub struct StateMachine {
     sessions: HashMap<String, SessionEntry>,
     idle_timeout: Duration,
+    next_seq: u64,
 }
 
 impl Default for StateMachine {
@@ -68,6 +89,7 @@ impl StateMachine {
         Self {
             sessions: HashMap::new(),
             idle_timeout,
+            next_seq: 0,
         }
     }
 
@@ -78,18 +100,53 @@ impl StateMachine {
         source: &str,
         reason: &str,
     ) -> StateSnapshot {
-        if state == LightState::Green && !is_awaiting_input_reason(reason) {
+        self.set_session_labeled(session_id, state, source, reason, "")
+    }
+
+    /// Update a session. Green sessions stay tracked (as idle) so per-agent
+    /// lights don't vanish between turns; they are removed on `session-end`
+    /// or once they go stale.
+    pub fn set_session_labeled(
+        &mut self,
+        session_id: &str,
+        state: LightState,
+        source: &str,
+        reason: &str,
+        label: &str,
+    ) -> StateSnapshot {
+        if is_session_end_reason(reason) {
             self.sessions.remove(session_id);
-        } else {
-            self.sessions.insert(
-                session_id.to_string(),
-                SessionEntry {
-                    state,
-                    source: source.to_string(),
-                    reason: reason.to_string(),
-                    updated_at: Instant::now(),
-                },
-            );
+            return self.snapshot();
+        }
+
+        let now = Instant::now();
+        match self.sessions.get_mut(session_id) {
+            Some(entry) => {
+                entry.state = state;
+                entry.reason = reason.to_string();
+                entry.updated_at = now;
+                if !source.is_empty() {
+                    entry.source = source.to_string();
+                }
+                if !label.is_empty() {
+                    entry.label = label.to_string();
+                }
+            }
+            None => {
+                let seq = self.next_seq;
+                self.next_seq += 1;
+                self.sessions.insert(
+                    session_id.to_string(),
+                    SessionEntry {
+                        state,
+                        source: source.to_string(),
+                        label: label.to_string(),
+                        reason: reason.to_string(),
+                        seq,
+                        updated_at: now,
+                    },
+                );
+            }
         }
         self.snapshot()
     }
@@ -127,6 +184,24 @@ impl StateMachine {
     pub fn session_count(&self) -> usize {
         self.sessions.len()
     }
+
+    /// All tracked sessions, oldest first.
+    pub fn sessions(&self) -> Vec<SessionView> {
+        let mut entries: Vec<(&String, &SessionEntry)> = self.sessions.iter().collect();
+        entries.sort_by_key(|(_, entry)| entry.seq);
+        entries
+            .into_iter()
+            .map(|(id, entry)| SessionView {
+                id: id.clone(),
+                source: entry.source.clone(),
+                label: entry.label.clone(),
+                state: entry.state,
+                reason: entry.reason.clone(),
+                awaiting_input: entry.state == LightState::Green
+                    && is_awaiting_input_reason(&entry.reason),
+            })
+            .collect()
+    }
 }
 
 #[cfg(test)]
@@ -142,12 +217,39 @@ mod tests {
     }
 
     #[test]
-    fn green_session_removes_entry() {
+    fn green_session_stays_tracked_as_idle() {
         let mut sm = StateMachine::default();
         sm.set_session("a", LightState::Red, "cursor", "writing");
         sm.set_session("a", LightState::Green, "cursor", "idle");
         assert_eq!(sm.aggregated(), LightState::Green);
         assert!(!sm.awaiting_input());
+        assert_eq!(sm.session_count(), 1);
+        assert_eq!(sm.sessions()[0].state, LightState::Green);
+    }
+
+    #[test]
+    fn session_end_removes_entry() {
+        let mut sm = StateMachine::default();
+        sm.set_session("a", LightState::Red, "cursor", "writing");
+        sm.set_session("a", LightState::Green, "cursor", SESSION_END_REASON);
+        assert_eq!(sm.session_count(), 0);
+        assert_eq!(sm.aggregated(), LightState::Green);
+    }
+
+    #[test]
+    fn sessions_are_listed_in_first_seen_order_with_labels() {
+        let mut sm = StateMachine::default();
+        sm.set_session_labeled("b", LightState::Yellow, "claude-code", "thinking", "api");
+        sm.set_session_labeled("a", LightState::Red, "cursor", "writing", "web");
+        sm.set_session("b", LightState::Green, "claude-code", "awaiting-input");
+        let sessions = sm.sessions();
+        assert_eq!(sessions.len(), 2);
+        assert_eq!(sessions[0].id, "b");
+        assert_eq!(sessions[0].label, "api");
+        assert!(sessions[0].awaiting_input);
+        assert_eq!(sessions[1].id, "a");
+        assert_eq!(sessions[1].state, LightState::Red);
+        assert!(!sessions[1].awaiting_input);
     }
 
     #[test]
