@@ -12,25 +12,17 @@ pub fn deploy_semctl() -> Result<(), Box<dyn std::error::Error>> {
     });
     fs::create_dir_all(Config::bin_dir())?;
 
-    if dest.exists() {
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            if fs::metadata(&dest)?.permissions().mode() & 0o111 != 0 {
-                return Ok(());
-            }
-        }
-        #[cfg(not(unix))]
-        {
-            return Ok(());
-        }
-    }
-
     let Some(source) = locate_semctl_binary() else {
         return Ok(());
     };
 
-    fs::copy(&source, &dest)?;
+    // Replace an outdated copy (e.g. after upgrading the app) so hooks always
+    // run a semctl that matches the app's IPC protocol and subcommands.
+    if source == dest || (is_executable(&dest) && same_contents(&source, &dest)) {
+        return Ok(());
+    }
+
+    copy_replacing(&source, &dest)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -39,6 +31,42 @@ pub fn deploy_semctl() -> Result<(), Box<dyn std::error::Error>> {
         fs::set_permissions(&dest, perms)?;
     }
 
+    Ok(())
+}
+
+fn is_executable(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::metadata(path).is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
+    }
+    #[cfg(not(unix))]
+    {
+        path.exists()
+    }
+}
+
+fn same_contents(a: &Path, b: &Path) -> bool {
+    match (fs::metadata(a), fs::metadata(b)) {
+        (Ok(ma), Ok(mb)) if ma.len() == mb.len() => {
+            matches!((fs::read(a), fs::read(b)), (Ok(x), Ok(y)) if x == y)
+        }
+        _ => false,
+    }
+}
+
+/// Copy via a temp file + rename so a hook running the old binary at the
+/// same moment never sees a half-written file ("text file busy" on Linux).
+fn copy_replacing(source: &Path, dest: &Path) -> std::io::Result<()> {
+    let tmp = dest.with_extension("new");
+    fs::copy(source, &tmp)?;
+    if let Err(err) = fs::rename(&tmp, dest) {
+        // Windows can't rename over a running executable; fall back to copy.
+        let _ = fs::remove_file(&tmp);
+        if fs::copy(source, dest).is_err() {
+            return Err(err);
+        }
+    }
     Ok(())
 }
 
