@@ -24,3 +24,8 @@ src-tauri/bin/
 *.njsproj
 *.sln
 *.sw?
+
+# Linux packages built by `make`
+packages/
+stream-deck/com.semaphore.streamdeck.sdPlugin/bin/
+stream-deck/com.semaphore.streamdeck.sdPlugin/imgs/
