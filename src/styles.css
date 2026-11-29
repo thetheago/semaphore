@@ -121,6 +121,11 @@ body {
   cursor: grabbing;
 }
 
+body[data-anchored="true"] .housing,
+body[data-anchored="true"] .housing:active {
+  cursor: default;
+}
+
 body[data-orientation="horizontal"] .housing {
   flex-direction: row;
   width: fit-content;

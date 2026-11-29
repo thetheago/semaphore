@@ -16,6 +16,12 @@ export interface LocaleStrings {
     stealthNote: string;
     perAgent: string;
     perAgentNote: string;
+    position: string;
+    positionFree: string;
+    positionTopLeft: string;
+    positionTopRight: string;
+    positionBottomLeft: string;
+    positionBottomRight: string;
     sounds: string;
     soundsEnabled: string;
     soundsNote: string;
@@ -119,6 +125,12 @@ export const locales: Record<Locale, LocaleStrings> = {
       save: "Save",
       stealthNote:
         "Stealth works best on Windows. On macOS 15+ some capture tools may still record the window.",
+      position: "Position",
+      positionFree: "Free (drag to move)",
+      positionTopLeft: "Top left corner",
+      positionTopRight: "Top right corner",
+      positionBottomLeft: "Bottom left corner",
+      positionBottomRight: "Bottom right corner",
       perAgent: "One traffic light per agent",
       perAgentNote:
         "Shows a separate light for each running AI session, labeled with its session title or project folder. Sounds still follow the overall state.",
@@ -248,6 +260,12 @@ export const locales: Record<Locale, LocaleStrings> = {
       save: "Salvar",
       stealthNote:
         "Stealth funciona melhor no Windows. No macOS 15+ algumas ferramentas ainda podem capturar a janela.",
+      position: "Posição",
+      positionFree: "Livre (arraste para mover)",
+      positionTopLeft: "Canto superior esquerdo",
+      positionTopRight: "Canto superior direito",
+      positionBottomLeft: "Canto inferior esquerdo",
+      positionBottomRight: "Canto inferior direito",
       perAgent: "Um semáforo por agente",
       perAgentNote:
         "Mostra uma luz separada para cada sessão de IA em execução, com o título da sessão ou o nome da pasta do projeto. Os sons continuam seguindo o estado geral.",

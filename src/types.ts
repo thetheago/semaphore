@@ -41,7 +41,7 @@ export interface Config {
   autostart: boolean;
   launch_with_tools: boolean;
   per_agent_lights?: boolean;
-  window: { x: number; y: number; size: string; horizontal?: boolean };
+  window: { x: number; y: number; size: string; horizontal?: boolean; anchor?: string };
   sounds: SoundsConfig;
 }
 

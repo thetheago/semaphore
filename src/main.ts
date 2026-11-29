@@ -45,6 +45,11 @@ function applyMainLocale(locale: Locale): void {
   }
 }
 
+function isAnchored(): boolean {
+  const anchor = currentConfig?.window.anchor ?? "free";
+  return anchor !== "free";
+}
+
 function showAgentsView(): boolean {
   return (
     (currentConfig?.per_agent_lights ?? false) &&
@@ -106,6 +111,7 @@ async function applyConfigToUi(config: Config): Promise<void> {
   applyMainLocale((config.locale as Locale) || "en");
   applyWindowSize(config.window.size);
   applyWindowOrientation(config.window.horizontal ?? false);
+  document.body.dataset.anchored = String(isAnchored());
   await updateView(true);
 }
 
@@ -163,6 +169,7 @@ function setupDragAndSettings(): void {
   app.addEventListener("mousedown", async (e) => {
     if (e.button !== 0) return;
     if (!(e.target as HTMLElement).closest(".housing")) return;
+    if (isAnchored()) return; // pinned to a corner: no dragging
     isDragging = true;
     dragMovedPx = 0;
     dragStartX = e.clientX;
@@ -265,6 +272,9 @@ window.addEventListener("DOMContentLoaded", async () => {
 
   const window = getCurrentWindow();
   window.onMoved(async () => {
+    if (isAnchored()) {
+      return; // position comes from the anchor, don't overwrite the free position
+    }
     const pos = await window.outerPosition();
     const config = await invoke<Config>("get_config");
     config.window = { ...config.window, x: pos.x, y: pos.y };

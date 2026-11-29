@@ -76,6 +76,10 @@ semctl doctor
 
 On hover, a tooltip shows *"Click and drag here to move"* (or the Portuguese equivalent).
 
+### Pin to a corner
+
+**Settings → Position** pins the widget to a screen corner (e.g. bottom right) instead of letting you drag it. It stays in that corner when it grows or shrinks, for example as agents start and finish in per-agent mode.
+
 ### Settings
 
 Open settings from:

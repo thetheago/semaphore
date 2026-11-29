@@ -64,6 +64,10 @@ pub struct WindowConfig {
     pub size: String,
     #[serde(default)]
     pub horizontal: bool,
+    /// `free` (drag anywhere) or a screen corner the widget sticks to:
+    /// `top-left`, `top-right`, `bottom-left`, `bottom-right`.
+    #[serde(default = "default_anchor")]
+    pub anchor: String,
 }
 
 impl Default for WindowConfig {
@@ -73,7 +77,38 @@ impl Default for WindowConfig {
             y: 20,
             size: default_window_size(),
             horizontal: false,
+            anchor: default_anchor(),
         }
+    }
+}
+
+fn default_anchor() -> String {
+    "free".to_string()
+}
+
+/// Gap between an anchored widget and the screen edges, in logical pixels.
+pub const ANCHOR_MARGIN: f64 = 16.0;
+
+/// Physical top-left position for a window of `window` size anchored to a
+/// corner of `work_area` (x, y, width, height). `None` for `free` or unknown.
+pub fn anchored_position(
+    anchor: &str,
+    work_area: (i32, i32, u32, u32),
+    window: (u32, u32),
+    margin: i32,
+) -> Option<(i32, i32)> {
+    let (ax, ay, aw, ah) = work_area;
+    let (ww, wh) = (window.0 as i32, window.1 as i32);
+    let left = ax + margin;
+    let top = ay + margin;
+    let right = (ax + aw as i32 - ww - margin).max(ax);
+    let bottom = (ay + ah as i32 - wh - margin).max(ay);
+    match anchor {
+        "top-left" => Some((left, top)),
+        "top-right" => Some((right, top)),
+        "bottom-left" => Some((left, bottom)),
+        "bottom-right" => Some((right, bottom)),
+        _ => None,
     }
 }
 
@@ -275,6 +310,16 @@ mod tests {
         assert_eq!(window_dimensions("medium", false), (58, 162));
         assert_eq!(window_dimensions("large", false), (86, 238));
         assert_eq!(window_dimensions("unknown", false), (58, 162));
+    }
+
+    #[test]
+    fn anchored_position_sticks_to_corners() {
+        let area = (0, 32, 1920, 1048); // e.g. top panel of 32px
+        assert_eq!(anchored_position("bottom-right", area, (100, 200), 16), Some((1804, 864)));
+        assert_eq!(anchored_position("top-left", area, (100, 200), 16), Some((16, 48)));
+        assert_eq!(anchored_position("top-right", area, (100, 200), 16), Some((1804, 48)));
+        assert_eq!(anchored_position("bottom-left", area, (100, 200), 16), Some((16, 864)));
+        assert_eq!(anchored_position("free", area, (100, 200), 16), None);
     }
 
     #[test]

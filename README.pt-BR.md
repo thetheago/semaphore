@@ -71,6 +71,10 @@ Opções: tema, tamanho, idioma, modo furtivo, sempre no topo, sons, conexão de
 
 Clique com o botão esquerdo no ícone do tray para mostrar/focar o widget.
 
+### Fixar num canto
+
+**Configurações → Posição** fixa o widget num canto da tela (por exemplo, inferior direito) em vez de deixar arrastar. Ele continua no canto quando cresce ou encolhe, como quando agentes aparecem e terminam no modo por agente.
+
 ### Um semáforo por agente
 
 Rodando vários agentes ao mesmo tempo? Ative **Configurações → Um semáforo por agente**. O widget passa a mostrar um semáforo para cada sessão ativa, com o título da sessão embaixo (o `/rename` ou o título automático do Claude Code; sem título, o nome da pasta), e cresce ou encolhe conforme as sessões aparecem e terminam. Passe o mouse sobre um semáforo para ver a ferramenta e o status.

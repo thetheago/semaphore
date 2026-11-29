@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock as StdRwLock};
 use std::time::Duration;
 
-use sem_core::config::{window_dimensions, Config};
+use sem_core::config::{anchored_position, window_dimensions, Config, ANCHOR_MARGIN};
 use sem_core::ipc::{IpcServer, PruneTask};
 use sem_core::state::{LightState, SessionView, StateMachine, StateSnapshot};
 use sem_core::theme::light_rgb;
@@ -190,12 +190,41 @@ fn resize_main_window(app: AppHandle, width: f64, height: f64) -> Result<(), Str
         return Err("invalid size".to_string());
     }
     if let Some(window) = app.get_webview_window("main") {
+        let (width, height) = (width.min(4000.0), height.min(4000.0));
         window
-            .set_size(LogicalSize::new(width.min(4000.0), height.min(4000.0)))
+            .set_size(LogicalSize::new(width, height))
             .map_err(|e| e.to_string())?;
         let _ = window.set_shadow(false);
+        anchor_main_window(&window, &Config::load().window.anchor, width, height);
     }
     Ok(())
+}
+
+/// Move the widget to its configured screen corner. `width`/`height` are the
+/// logical size just requested (the real size may not have applied yet).
+fn anchor_main_window(window: &WebviewWindow, anchor: &str, width: f64, height: f64) {
+    let monitor = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten());
+    let Some(monitor) = monitor else {
+        return;
+    };
+    let scale = monitor.scale_factor();
+    let area = monitor.work_area();
+    let physical = (
+        (width * scale).round() as u32,
+        (height * scale).round() as u32,
+    );
+    if let Some((x, y)) = anchored_position(
+        anchor,
+        (area.position.x, area.position.y, area.size.width, area.size.height),
+        physical,
+        (ANCHOR_MARGIN * scale).round() as i32,
+    ) {
+        let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+    }
 }
 
 #[tauri::command]
@@ -307,6 +336,12 @@ fn apply_main_window_size(app: &AppHandle, size: &str, horizontal: bool) -> Resu
             .set_size(LogicalSize::new(width, height))
             .map_err(|e| e.to_string())?;
         let _ = window.set_shadow(false);
+        anchor_main_window(
+            &window,
+            &Config::load().window.anchor,
+            width as f64,
+            height as f64,
+        );
     }
     Ok(())
 }
@@ -505,6 +540,7 @@ fn setup_main_window(window: &WebviewWindow, config: &Config) -> tauri::Result<(
     let _ = window.set_position(tauri::Position::Physical(
         tauri::PhysicalPosition::new(config.window.x, config.window.y),
     ));
+    anchor_main_window(window, &config.window.anchor, width as f64, height as f64);
     Ok(())
 }
 

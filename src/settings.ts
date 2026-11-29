@@ -228,6 +228,15 @@ function applyLocale(locale: Locale): void {
   document.getElementById("btn-cancel")!.textContent = strings.settings.cancel;
   document.getElementById("btn-save")!.textContent = strings.settings.save;
   document.getElementById("stealth-note")!.textContent = strings.settings.stealthNote;
+  document.getElementById("label-position")!.textContent = strings.settings.position;
+  document.getElementById("opt-position-free")!.textContent = strings.settings.positionFree;
+  document.getElementById("opt-position-top-left")!.textContent = strings.settings.positionTopLeft;
+  document.getElementById("opt-position-top-right")!.textContent =
+    strings.settings.positionTopRight;
+  document.getElementById("opt-position-bottom-left")!.textContent =
+    strings.settings.positionBottomLeft;
+  document.getElementById("opt-position-bottom-right")!.textContent =
+    strings.settings.positionBottomRight;
   document.getElementById("label-per-agent")!.textContent = strings.settings.perAgent;
   document.getElementById("per-agent-note")!.textContent = strings.settings.perAgentNote;
   document.getElementById("label-sounds")!.textContent = strings.settings.sounds;
@@ -327,6 +336,8 @@ async function loadConfig(): Promise<Config> {
     config.autostart ?? false;
   (document.getElementById("per-agent-checkbox") as HTMLInputElement).checked =
     config.per_agent_lights ?? false;
+  (document.getElementById("position-select") as HTMLSelectElement).value =
+    config.window.anchor ?? "free";
   (document.getElementById("launch-with-tools-checkbox") as HTMLInputElement).checked =
     config.launch_with_tools ?? false;
   (document.getElementById("sounds-enabled-checkbox") as HTMLInputElement).checked =
@@ -377,6 +388,7 @@ async function saveConfigFromForm(): Promise<void> {
   config.theme = getThemeInput().value;
   config.locale = (document.getElementById("locale-select") as HTMLSelectElement).value;
   config.window.size = getSizeInput().value;
+  config.window.anchor = (document.getElementById("position-select") as HTMLSelectElement).value;
   config.stealth = (document.getElementById("stealth-checkbox") as HTMLInputElement).checked;
   config.autostart = (document.getElementById("autostart-checkbox") as HTMLInputElement).checked;
   config.per_agent_lights = (
