@@ -114,7 +114,7 @@ Left-click the tray icon to show/focus the widget.
 
 ### One light per agent
 
-Running several agents at once (e.g. two Claude Code sessions and a Cursor chat)? Enable **Settings → One traffic light per agent**. The widget then shows a separate traffic light for each active session, labeled with the project folder it runs in, and grows or shrinks as sessions come and go. Hover a light to see its tool and current status.
+Running several agents at once (e.g. two Claude Code sessions and a Cursor chat)? Enable **Settings → One traffic light per agent**. The widget then shows a separate traffic light for each active session, labeled with the session title (Claude Code's `/rename` or auto-generated title) or, when there is none, the project folder, and grows or shrinks as sessions come and go. Hover a light to see its tool and current status.
 
 When no session is active (or during *Test Lights* / *Play Genius*) the widget falls back to the single light. Sounds keep following the overall (aggregated) state.
 
@@ -212,7 +212,7 @@ semctl launch                         # start Semaphore if not running
 
 ### sem-hook
 
-`~/.semaphore/bin/sem-hook` is a thin wrapper invoked by AI tool hooks. It parses optional JSON from stdin (for `session_id`, `conversation_id`, or `sessionId`, plus `cwd` for the label and `hook_event_name` to detect session end), then calls `semctl set`. The app rewrites `sem-hook` on startup whenever it is outdated. Hooks always exit `0` so they never block the agent.
+`~/.semaphore/bin/sem-hook` is a thin wrapper invoked by AI tool hooks. It forwards the hook's JSON payload on stdin to `semctl hook <state> <reason>`, which resolves the session (`session_id`, `conversation_id` or `sessionId`), the tool (from `transcript_path`), the label (the Claude Code session title — `/rename` or the auto title — falling back to the `cwd` folder) and session end (`hook_event_name`). The app rewrites `sem-hook` on startup whenever it is outdated. Hooks always exit `0` so they never block the agent.
 
 ---
 

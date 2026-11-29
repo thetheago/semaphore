@@ -83,6 +83,15 @@ enum Commands {
     Doctor,
     /// Launch the Semaphore desktop app if not already running
     Launch,
+    /// Generic hook entry: reads the tool's JSON payload from stdin and sets
+    /// the light for that session (used by `sem-hook`)
+    Hook {
+        state: String,
+        #[arg(default_value = "event")]
+        reason: String,
+        #[arg(default_value = "hook")]
+        source: String,
+    },
     /// Cursor beforeSubmitPrompt: cache composer mode and set yellow
     CursorPrompt,
     /// Cursor stop: idle for Ask, awaiting-input for Agent
@@ -176,6 +185,14 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         }
         Commands::Launch => {
             semctl::launch::launch_app()?;
+        }
+        Commands::Hook {
+            state,
+            reason,
+            source,
+        } => {
+            let input = read_stdin().unwrap_or_default();
+            semctl::hook::handle_hook(&state, &reason, &source, &input).await?;
         }
         Commands::CursorPrompt => {
             let input = read_stdin()?;

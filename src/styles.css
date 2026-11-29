@@ -317,10 +317,16 @@ body[data-orientation="horizontal"] .agent {
 }
 
 .agent-label {
-  max-width: var(--housing-width);
+  /* Session titles can be long: up to two centered lines, then ellipsis. */
+  width: max-content;
+  max-width: calc(var(--housing-width) + 40px);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  text-align: center;
   padding: 1px 4px;
   border-radius: 4px;
   background: var(--housing-bg);
@@ -337,6 +343,7 @@ body[data-size="large"] .agent-label {
 }
 
 body[data-orientation="horizontal"] .agent-label {
-  max-width: 96px;
+  max-width: 120px;
+  text-align: left;
 }
 

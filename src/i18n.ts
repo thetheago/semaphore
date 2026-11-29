@@ -121,7 +121,7 @@ export const locales: Record<Locale, LocaleStrings> = {
         "Stealth works best on Windows. On macOS 15+ some capture tools may still record the window.",
       perAgent: "One traffic light per agent",
       perAgentNote:
-        "Shows a separate light for each running AI session, labeled with its project folder. Sounds still follow the overall state.",
+        "Shows a separate light for each running AI session, labeled with its session title or project folder. Sounds still follow the overall state.",
       sounds: "Notification sounds",
       soundsEnabled: "Play a sound when the light changes",
       soundsNote: "Custom files must be under 512 KB and 3 seconds. Built-in sounds are short tones.",
@@ -250,7 +250,7 @@ export const locales: Record<Locale, LocaleStrings> = {
         "Stealth funciona melhor no Windows. No macOS 15+ algumas ferramentas ainda podem capturar a janela.",
       perAgent: "Um semáforo por agente",
       perAgentNote:
-        "Mostra uma luz separada para cada sessão de IA em execução, com o nome da pasta do projeto. Os sons continuam seguindo o estado geral.",
+        "Mostra uma luz separada para cada sessão de IA em execução, com o título da sessão ou o nome da pasta do projeto. Os sons continuam seguindo o estado geral.",
       sounds: "Sons de notificação",
       soundsEnabled: "Tocar um som quando a luz mudar",
       soundsNote: "Arquivos personalizados devem ter até 512 KB e 3 segundos. Sons integrados são tons curtos.",

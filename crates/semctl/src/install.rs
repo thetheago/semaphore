@@ -109,41 +109,17 @@ fn ensure_binaries() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+// Thin wrappers: all payload parsing (session id, tool, title/label, session
+// end) lives in `semctl hook` so it is shared across platforms.
 #[cfg(unix)]
 const SEM_HOOK_SCRIPT: &str = r#"#!/usr/bin/env bash
-set -euo pipefail
-STATE="${1:-yellow}"
-REASON="${2:-event}"
-SOURCE="${3:-hook}"
-SESSION="default"
-CWD="${PWD:-}"
-extract() {
-  printf '%s' "$INPUT" | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -1
-}
-if [ ! -t 0 ]; then
-  INPUT="$(cat)"
-  PARSED="$(extract session_id)"
-  if [ -z "$PARSED" ]; then
-    PARSED="$(extract conversation_id)"
-  fi
-  if [ -z "$PARSED" ]; then
-    PARSED="$(extract sessionId)"
-  fi
-  SESSION="${PARSED:-default}"
-  PARSED_CWD="$(extract cwd)"
-  if [ -n "$PARSED_CWD" ]; then
-    CWD="$PARSED_CWD"
-  fi
-  EVENT="$(extract hook_event_name)"
-  case "$EVENT" in
-    SessionEnd|sessionEnd) REASON="session-end" ;;
-  esac
-fi
-CWD="${CWD%/}"
-LABEL="${CWD##*/}"
 SEMCTL="${SEMAPHORE_BIN:-$HOME/.semaphore/bin/semctl}"
 if [ -x "$SEMCTL" ]; then
-  "$SEMCTL" set "$STATE" --session "$SESSION" --source "$SOURCE" --reason "$REASON" --label "$LABEL" >/dev/null 2>&1 || true
+  if [ -t 0 ]; then
+    "$SEMCTL" hook "$@" </dev/null >/dev/null 2>&1 || true
+  else
+    "$SEMCTL" hook "$@" >/dev/null 2>&1 || true
+  fi
 fi
 exit 0
 "#;
@@ -151,17 +127,9 @@ exit 0
 #[cfg(windows)]
 const SEM_HOOK_SCRIPT: &str = r#"@echo off
 setlocal
-set STATE=%~1
-if "%STATE%"=="" set STATE=yellow
-set REASON=%~2
-if "%REASON%"=="" set REASON=event
-set SOURCE=%~3
-if "%SOURCE%"=="" set SOURCE=hook
-set SESSION=default
-for %%I in ("%CD%") do set LABEL=%%~nxI
 set SEMCTL=%USERPROFILE%\.semaphore\bin\semctl.exe
 if exist "%SEMCTL%" (
-  "%SEMCTL%" set %STATE% --session %SESSION% --source %SOURCE% --reason %REASON% --label "%LABEL%" >nul 2>&1
+  "%SEMCTL%" hook %* >nul 2>&1
 )
 exit /b 0
 "#;
